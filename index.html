@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ลงเวลาปฏิบัติงาน</title>
+  <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+  <style>
+    body { font-family: sans-serif; background: #f3f4f6; margin: 0; padding: 20px; color: #111827; }
+    .card { max-width: 420px; margin: 0 auto; background: #fff; border-radius: 14px; padding: 24px; box-shadow: 0 4px 16px rgba(0,0,0,0.08); }
+    h2 { margin-top: 0; font-size: 20px; }
+    .profile { display: flex; align-items: center; gap: 12px; background: #f9fafb; padding: 10px; border-radius: 10px; margin-bottom: 14px; }
+    .profile img { width: 42px; height: 42px; border-radius: 50%; }
+    label { display: block; font-size: 14px; font-weight: 600; margin-top: 12px; margin-bottom: 6px; }
+    input, select { width: 100%; padding: 11px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 15px; box-sizing: border-box; }
+    .gps-box { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; padding: 10px 12px; border-radius: 8px; font-size: 13px; margin-top: 14px; }
+    button { width: 100%; margin-top: 18px; padding: 13px; background: #06c755; color: #fff; border: none; border-radius: 10px; font-size: 16px; font-weight: 600; cursor: pointer; }
+    button:disabled { background: #9ca3af; cursor: not-allowed; }
+    .msg { margin-top: 14px; padding: 12px; border-radius: 8px; font-size: 14px; display: none; }
+    .ok { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; display: block; }
+    .err { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; display: block; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2>ลงเวลาปฏิบัติงาน</h2>
+    <div class="profile" id="profileBox" style="display:none;">
+      <img id="userPic" src="" alt="">
+      <div>
+        <div id="userName" style="font-weight:600;"></div>
+        <div style="font-size:12px; color:#6b7280;">ยืนยันตัวตนผ่าน LINE แล้ว</div>
+      </div>
+    </div>
+
+    <label for="empId">รหัสพนักงาน (กรอกเฉพาะครั้งแรกเพื่อผูกบัญชี)</label>
+    <input type="text" id="empId" placeholder="เช่น EMP001" autocomplete="off">
+
+    <label for="type">ประเภทรายการ</label>
+    <select id="type">
+      <option value="เข้างาน">เข้างาน</option>
+      <option value="ออกงาน">ออกงาน</option>
+    </select>
+
+    <div class="gps-box" id="gpsStatus">กำลังเตรียมระบบและดึงพิกัด GPS...</div>
+
+    <button id="submitBtn" onclick="sendData()" disabled>ยืนยันการลงเวลา</button>
+    <div id="resultMsg" class="msg"></div>
+  </div>
+
+  <script>
+    const LIFF_ID = '2012829700-wOKSaAwf';
+    const GAS_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbyYskdOHu6fWZUG3sdugJOo0GB8qe1lZ885KBB33mWUgs2UkmRjXye03Paxbu14Cfirpg/exec';
+
+    let lineUserId = '';
+    let currentLat = null;
+    let currentLng = null;
+
+    const urlParams = new URLSearchParams(window.location.search);
+    const token = urlParams.get('token') || '';
+
+    async function initApp() {
+      try {
+        await liff.init({ liffId: LIFF_ID });
+        if (!liff.isLoggedIn()) {
+          liff.login({ redirectUri: window.location.href });
+          return;
+        }
+        const profile = await liff.getProfile();
+        lineUserId = profile.userId;
+        document.getElementById('userName').textContent = profile.displayName;
+        if (profile.pictureUrl) document.getElementById('userPic').src = profile.pictureUrl;
+        document.getElementById('profileBox').style.display = 'flex';
+        fetchGPS();
+      } catch (err) {
+        document.getElementById('gpsStatus').textContent = 'เชื่อมต่อ LINE ไม่สำเร็จ: ' + err.message;
+      }
+    }
+
+    function fetchGPS() {
+      const gpsEl = document.getElementById('gpsStatus');
+      navigator.geolocation.getCurrentPosition(
+        pos => {
+          currentLat = pos.coords.latitude;
+          currentLng = pos.coords.longitude;
+          gpsEl.textContent = `พิกัดพร้อมใช้งาน (${currentLat.toFixed(5)}, ${currentLng.toFixed(5)})`;
+          document.getElementById('submitBtn').disabled = false;
+        },
+        err => {
+          gpsEl.textContent = 'ดึงพิกัด GPS ไม่สำเร็จ: กรุณาเปิด Location บนมือถือ';
+        },
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+      );
+    }
+
+    async function sendData() {
+      const btn = document.getElementById('submitBtn');
+      const msgEl = document.getElementById('resultMsg');
+      btn.disabled = true;
+      btn.textContent = 'กำลังบันทึก...';
+
+      try {
+        const response = await fetch(GAS_WEB_APP_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({
+            token: token,
+            lineUserId: lineUserId,
+            empId: document.getElementById('empId').value,
+            type: document.getElementById('type').value,
+            lat: currentLat,
+            lng: currentLng
+          })
+        });
+        const res = await response.json();
+        msgEl.className = res.ok ? 'msg ok' : 'msg err';
+        msgEl.textContent = res.message;
+      } catch (err) {
+        msgEl.className = 'msg err';
+        msgEl.textContent = 'ส่งข้อมูลไม่สำเร็จ: ' + err.message;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'ยืนยันการลงเวลา';
+      }
+    }
+
+    initApp();
+  </script>
+</body>
+</html>
