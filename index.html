@@ -12,7 +12,7 @@
     .profile { display: flex; align-items: center; gap: 12px; background: #f9fafb; padding: 10px; border-radius: 10px; margin-bottom: 14px; }
     .profile img { width: 42px; height: 42px; border-radius: 50%; }
     label { display: block; font-size: 14px; font-weight: 600; margin-top: 12px; margin-bottom: 6px; }
-    input, select { width: 100%; padding: 11px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 15px; box-sizing: border-box; }
+    input, select { width: 100%; padding: 11px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 15px; box-sizing: border-box; background: #fff; }
     .gps-box { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; padding: 10px 12px; border-radius: 8px; font-size: 13px; margin-top: 14px; }
     button { width: 100%; margin-top: 18px; padding: 13px; background: #06c755; color: #fff; border: none; border-radius: 10px; font-size: 16px; font-weight: 600; cursor: pointer; }
     button:disabled { background: #9ca3af; cursor: not-allowed; }
@@ -36,10 +36,15 @@
     <input type="text" id="empId" placeholder="เช่น EMP001" autocomplete="off">
 
     <label for="type">ประเภทรายการ</label>
-    <select id="type">
+    <select id="type" onchange="toggleOutTime()">
       <option value="เข้างาน">เข้างาน</option>
       <option value="ออกงาน">ออกงาน</option>
     </select>
+
+    <div id="outTimeGroup" style="display:none;">
+      <label for="customTime">เวลาออกงาน</label>
+      <input type="time" id="customTime" step="1">
+    </div>
 
     <label for="remark">หมายเหตุ (ถ้ามี)</label>
     <input type="text" id="remark" placeholder="เช่น ปฏิบัติงานนอกพื้นที่, ลาครึ่งวัน" autocomplete="off">
@@ -60,6 +65,24 @@
 
     const urlParams = new URLSearchParams(window.location.search);
     const token = urlParams.get('token') || '';
+
+    function toggleOutTime() {
+      const typeVal = document.getElementById('type').value;
+      const group = document.getElementById('outTimeGroup');
+      const timeInput = document.getElementById('customTime');
+
+      if (typeVal === 'ออกงาน') {
+        group.style.display = 'block';
+        const now = new Date();
+        const hh = String(now.getHours()).padStart(2, '0');
+        const mm = String(now.getMinutes()).padStart(2, '0');
+        const ss = String(now.getSeconds()).padStart(2, '0');
+        timeInput.value = `${hh}:${mm}:${ss}`;
+      } else {
+        group.style.display = 'none';
+        timeInput.value = '';
+      }
+    }
 
     async function initApp() {
       try {
@@ -98,6 +121,15 @@
     async function sendData() {
       const btn = document.getElementById('submitBtn');
       const msgEl = document.getElementById('resultMsg');
+      const typeVal = document.getElementById('type').value;
+      const customTimeVal = document.getElementById('customTime').value;
+
+      if (typeVal === 'ออกงาน' && !customTimeVal) {
+        msgEl.className = 'msg err';
+        msgEl.textContent = 'กรุณาระบุเวลาออกงาน';
+        return;
+      }
+
       btn.disabled = true;
       btn.textContent = 'กำลังบันทึก...';
 
@@ -109,7 +141,8 @@
             token: token,
             lineUserId: lineUserId,
             empId: document.getElementById('empId').value,
-            type: document.getElementById('type').value,
+            type: typeVal,
+            customTime: customTimeVal,
             remark: document.getElementById('remark').value,
             lat: currentLat,
             lng: currentLng
