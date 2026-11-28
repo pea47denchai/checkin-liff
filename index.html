@@ -41,6 +41,9 @@
       <option value="ออกงาน">ออกงาน</option>
     </select>
 
+    <label for="remark">หมายเหตุ (ถ้ามี)</label>
+    <input type="text" id="remark" placeholder="เช่น ปฏิบัติงานนอกพื้นที่, ลาครึ่งวัน" autocomplete="off">
+
     <div class="gps-box" id="gpsStatus">กำลังเตรียมระบบและดึงพิกัด GPS...</div>
 
     <button id="submitBtn" onclick="sendData()" disabled>ยืนยันการลงเวลา</button>
@@ -107,6 +110,7 @@
             lineUserId: lineUserId,
             empId: document.getElementById('empId').value,
             type: document.getElementById('type').value,
+            remark: document.getElementById('remark').value,
             lat: currentLat,
             lng: currentLng
           })
@@ -114,6 +118,9 @@
         const res = await response.json();
         msgEl.className = res.ok ? 'msg ok' : 'msg err';
         msgEl.textContent = res.message;
+        if (res.ok) {
+          document.getElementById('remark').value = '';
+        }
       } catch (err) {
         msgEl.className = 'msg err';
         msgEl.textContent = 'ส่งข้อมูลไม่สำเร็จ: ' + err.message;
