@@ -14,6 +14,8 @@
     label { display: block; font-size: 14px; font-weight: 600; margin-top: 12px; margin-bottom: 6px; }
     input, select { width: 100%; padding: 11px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 15px; box-sizing: border-box; background: #fff; }
     .gps-box { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; padding: 10px 12px; border-radius: 8px; font-size: 13px; margin-top: 14px; }
+    .gps-warn { background: #fffbeb; border-color: #fcd34d; color: #92400e; }
+    .hint { font-size: 12px; color: #6b7280; margin-top: 4px; }
     button { width: 100%; margin-top: 18px; padding: 13px; background: #06c755; color: #fff; border: none; border-radius: 10px; font-size: 16px; font-weight: 600; cursor: pointer; }
     button:disabled { background: #9ca3af; cursor: not-allowed; }
     .msg { margin-top: 14px; padding: 12px; border-radius: 8px; font-size: 14px; display: none; }
@@ -36,18 +38,20 @@
     <input type="text" id="empId" placeholder="กรอกรหัสพนักงานของท่าน" autocomplete="off">
 
     <label for="type">ประเภทรายการ</label>
-    <select id="type" onchange="toggleOutTime()">
+    <select id="type" onchange="handleFormState()">
       <option value="เข้างาน">เข้างาน</option>
       <option value="ออกงาน">ออกงาน</option>
     </select>
 
-    <div id="outTimeGroup" style="display:none;">
-      <label for="customTime">เวลาออกงาน</label>
-      <input type="time" id="customTime" step="1">
-    </div>
+    <label for="remark" id="remarkLabel">หมายเหตุ (ถ้ามี)</label>
+    <input type="text" id="remark" placeholder="เช่น ปฏิบัติงานนอกพื้นที่, ลาครึ่งวัน" autocomplete="off" oninput="handleFormState()">
+    <div class="hint" id="remarkHint" style="display:none; color:#b45309;">ระยะทางห่างเกิน 5,000 เมตร จำเป็นต้องระบุเหตุผลในช่องหมายเหตุ</div>
 
-    <label for="remark">หมายเหตุ (ถ้ามี)</label>
-    <input type="text" id="remark" placeholder="เช่น ปฏิบัติงานนอกพื้นที่, ลาครึ่งวัน" autocomplete="off">
+    <div id="customTimeGroup" style="display:none;">
+      <label for="customTime" id="customTimeLabel">ระบุเวลา</label>
+      <input type="time" id="customTime" step="1">
+      <div class="hint" id="customTimeHint"></div>
+    </div>
 
     <div class="gps-box" id="gpsStatus">กำลังเตรียมระบบและดึงพิกัด GPS...</div>
 
@@ -59,28 +63,84 @@
     const LIFF_ID = '2012829700-wOKSaAwf';
     const GAS_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbyYskdOHu6fWZUG3sdugJOo0GB8qe1lZ885KBB33mWUgs2UkmRjXye03Paxbu14Cfirpg/exec';
 
+    // พิกัดสำนักงานและเกณฑ์ระยะทางที่ต้องบังคับใส่หมายเหตุ (เมตร)
+    const OFFICE_LAT = 17.98024049267983;
+    const OFFICE_LNG = 100.05400218109067;
+    const REMARK_REQUIRED_DISTANCE_METERS = 5000;
+
     let lineUserId = '';
     let currentLat = null;
     let currentLng = null;
+    let currentDistance = null;
 
     const urlParams = new URLSearchParams(window.location.search);
     const token = urlParams.get('token') || '';
 
-    function toggleOutTime() {
-      const typeVal = document.getElementById('type').value;
-      const group = document.getElementById('outTimeGroup');
-      const timeInput = document.getElementById('customTime');
+    function calculateDistanceMeters(lat1, lon1, lat2, lon2) {
+      const toRad = deg => deg * Math.PI / 180;
+      const R = 6371000;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a =
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+        Math.sin(dLon / 2) * Math.sin(dLon / 2);
+      const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      return Math.round(R * c);
+    }
 
-      if (typeVal === 'ออกงาน') {
-        group.style.display = 'block';
-        const now = new Date();
-        const hh = String(now.getHours()).padStart(2, '0');
-        const mm = String(now.getMinutes()).padStart(2, '0');
-        const ss = String(now.getSeconds()).padStart(2, '0');
-        timeInput.value = `${hh}:${mm}:${ss}`;
+    function getCurrentTimeString() {
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, '0');
+      const mm = String(now.getMinutes()).padStart(2, '0');
+      const ss = String(now.getSeconds()).padStart(2, '0');
+      return `${hh}:${mm}:${ss}`;
+    }
+
+    function handleFormState() {
+      const typeVal = document.getElementById('type').value;
+      const remarkVal = document.getElementById('remark').value.trim();
+      const hasRemark = remarkVal.length > 0;
+      const isFar = currentDistance !== null && currentDistance > REMARK_REQUIRED_DISTANCE_METERS;
+
+      const remarkLabel = document.getElementById('remarkLabel');
+      const remarkHint = document.getElementById('remarkHint');
+      if (isFar) {
+        remarkLabel.textContent = 'หมายเหตุ (จำเป็นต้องกรอก - ห่างเกิน 5,000 ม.)';
+        remarkHint.style.display = 'block';
       } else {
-        group.style.display = 'none';
+        remarkLabel.textContent = 'หมายเหตุ (ถ้ามี)';
+        remarkHint.style.display = 'none';
+      }
+
+      const timeGroup = document.getElementById('customTimeGroup');
+      const timeInput = document.getElementById('customTime');
+      const timeLabel = document.getElementById('customTimeLabel');
+      const timeHint = document.getElementById('customTimeHint');
+
+      // แสดงช่องระบุเวลาเมื่อเลือก "ออกงาน" หรือมีการกรอก "หมายเหตุ"
+      const shouldShowTime = (typeVal === 'ออกงาน') || hasRemark;
+
+      if (shouldShowTime) {
+        const wasHidden = timeGroup.style.display === 'none';
+        timeGroup.style.display = 'block';
+        if (wasHidden && !timeInput.value) {
+          timeInput.value = getCurrentTimeString();
+        }
+        if (hasRemark && typeVal === 'เข้างาน') {
+          timeLabel.textContent = 'ระบุเวลาเข้างานเอง';
+          timeHint.textContent = 'เนื่องจากมีการกรอกหมายเหตุ สามารถปรับเวลาที่ต้องการบันทึกได้เอง';
+        } else if (typeVal === 'ออกงาน') {
+          timeLabel.textContent = 'เวลาออกงาน';
+          timeHint.textContent = '';
+        } else {
+          timeLabel.textContent = 'ระบุเวลา';
+          timeHint.textContent = '';
+        }
+      } else {
+        timeGroup.style.display = 'none';
         timeInput.value = '';
+        timeHint.textContent = '';
       }
     }
 
@@ -108,7 +168,12 @@
         pos => {
           currentLat = pos.coords.latitude;
           currentLng = pos.coords.longitude;
-          gpsEl.textContent = `พิกัดพร้อมใช้งาน (${currentLat.toFixed(5)}, ${currentLng.toFixed(5)})`;
+          currentDistance = calculateDistanceMeters(currentLat, currentLng, OFFICE_LAT, OFFICE_LNG);
+          const isFar = currentDistance > REMARK_REQUIRED_DISTANCE_METERS;
+
+          gpsEl.className = isFar ? 'gps-box gps-warn' : 'gps-box';
+          gpsEl.textContent = `พิกัดพร้อมใช้งาน ห่างจากจุดตั้งต้น ${currentDistance.toLocaleString()} ม. (${currentLat.toFixed(5)}, ${currentLng.toFixed(5)})`;
+          handleFormState();
           document.getElementById('submitBtn').disabled = false;
         },
         err => {
@@ -123,6 +188,7 @@
       const msgEl = document.getElementById('resultMsg');
       const empIdVal = document.getElementById('empId').value.trim();
       const typeVal = document.getElementById('type').value;
+      const remarkVal = document.getElementById('remark').value.trim();
       const customTimeVal = document.getElementById('customTime').value;
 
       if (!empIdVal) {
@@ -131,9 +197,18 @@
         return;
       }
 
-      if (typeVal === 'ออกงาน' && !customTimeVal) {
+      if (currentDistance !== null && currentDistance > REMARK_REQUIRED_DISTANCE_METERS && !remarkVal) {
         msgEl.className = 'msg err';
-        msgEl.textContent = 'กรุณาระบุเวลาออกงาน';
+        msgEl.textContent = 'ระยะทางห่างจากที่ทำงานเกิน 5,000 เมตร กรุณาระบุเหตุผลในช่องหมายเหตุ';
+        document.getElementById('remark').focus();
+        return;
+      }
+
+      const requiresTime = (typeVal === 'ออกงาน') || (remarkVal.length > 0);
+      if (requiresTime && !customTimeVal) {
+        msgEl.className = 'msg err';
+        msgEl.textContent = 'กรุณาระบุเวลาที่ต้องการบันทึก';
+        document.getElementById('customTime').focus();
         return;
       }
 
@@ -150,7 +225,7 @@
             empId: empIdVal,
             type: typeVal,
             customTime: customTimeVal,
-            remark: document.getElementById('remark').value,
+            remark: remarkVal,
             lat: currentLat,
             lng: currentLng
           })
@@ -160,6 +235,8 @@
         msgEl.textContent = res.message;
         if (res.ok) {
           document.getElementById('remark').value = '';
+          document.getElementById('customTime').value = '';
+          handleFormState();
         }
       } catch (err) {
         msgEl.className = 'msg err';
