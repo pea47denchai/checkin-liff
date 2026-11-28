@@ -32,8 +32,8 @@
       </div>
     </div>
 
-    <label for="empId">รหัสพนักงาน (กรอกเฉพาะครั้งแรกเพื่อผูกบัญชี)</label>
-    <input type="text" id="empId" placeholder="เช่น EMP001" autocomplete="off">
+    <label for="empId">รหัสพนักงาน</label>
+    <input type="text" id="empId" placeholder="กรอกรหัสพนักงานของท่าน" autocomplete="off">
 
     <label for="type">ประเภทรายการ</label>
     <select id="type" onchange="toggleOutTime()">
@@ -121,8 +121,15 @@
     async function sendData() {
       const btn = document.getElementById('submitBtn');
       const msgEl = document.getElementById('resultMsg');
+      const empIdVal = document.getElementById('empId').value.trim();
       const typeVal = document.getElementById('type').value;
       const customTimeVal = document.getElementById('customTime').value;
+
+      if (!empIdVal) {
+        msgEl.className = 'msg err';
+        msgEl.textContent = 'กรุณากรอกรหัสพนักงาน';
+        return;
+      }
 
       if (typeVal === 'ออกงาน' && !customTimeVal) {
         msgEl.className = 'msg err';
@@ -140,7 +147,7 @@
           body: JSON.stringify({
             token: token,
             lineUserId: lineUserId,
-            empId: document.getElementById('empId').value,
+            empId: empIdVal,
             type: typeVal,
             customTime: customTimeVal,
             remark: document.getElementById('remark').value,
