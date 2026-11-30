@@ -40,8 +40,10 @@
     <label for="type">ประเภทรายการ</label>
     <select id="type" onchange="handleFormState()">
       <option value="เข้างาน">เข้างาน</option>
+      <option value="ออกเวร">ออกเวร</option>
       <option value="ออกงาน">ออกงาน</option>
     </select>
+    <div class="hint" id="typeHint" style="display:none;">ออกเวร: ระบบจะบันทึกเวลาเข้างานเป็น 08:30 น. อัตโนมัติ</div>
 
     <label for="remark" id="remarkLabel">หมายเหตุ (ถ้ามี)</label>
     <input type="text" id="remark" placeholder="เช่น ปฏิบัติงานนอกพื้นที่, ลาครึ่งวัน" autocomplete="off" oninput="handleFormState()">
@@ -118,8 +120,10 @@
       const timeLabel = document.getElementById('customTimeLabel');
       const timeHint = document.getElementById('customTimeHint');
 
-      // แสดงช่องระบุเวลาเมื่อเลือก "ออกงาน" หรือมีการกรอก "หมายเหตุ"
-      const shouldShowTime = (typeVal === 'ออกงาน') || hasRemark;
+      document.getElementById('typeHint').style.display = (typeVal === 'ออกเวร') ? 'block' : 'none';
+
+      // ช่องระบุเวลา: เฉพาะ "ออกงาน" หรือ "เข้างาน + มีหมายเหตุ" (ออกเวร ล็อก 08:30 ไม่ต้องกรอก)
+      const shouldShowTime = (typeVal === 'ออกงาน') || (hasRemark && typeVal === 'เข้างาน');
 
       if (shouldShowTime) {
         const wasHidden = timeGroup.style.display === 'none';
@@ -190,6 +194,7 @@
       const typeVal = document.getElementById('type').value;
       const remarkVal = document.getElementById('remark').value.trim();
       const customTimeVal = document.getElementById('customTime').value;
+      const requiresTime = (typeVal === 'ออกงาน') || (remarkVal.length > 0 && typeVal === 'เข้างาน');
 
       if (!empIdVal) {
         msgEl.className = 'msg err';
@@ -204,7 +209,6 @@
         return;
       }
 
-      const requiresTime = (typeVal === 'ออกงาน') || (remarkVal.length > 0);
       if (requiresTime && !customTimeVal) {
         msgEl.className = 'msg err';
         msgEl.textContent = 'กรุณาระบุเวลาที่ต้องการบันทึก';
