@@ -38,12 +38,13 @@
     <input type="text" id="empId" placeholder="กรอกรหัสพนักงานของท่าน" autocomplete="off">
 
     <label for="type">ประเภทรายการ</label>
-    <select id="type" onchange="handleFormState()">
+    <select id="type" onchange="handleTypeChange()">
       <option value="เข้างาน">เข้างาน</option>
       <option value="ออกเวร">ออกเวร</option>
-      <option value="ออกงาน">ออกงาน</option>
+      <option value="กลับจากราชการ">กลับจากราชการ</option>
+      <option value="เลิกงาน">เลิกงาน</option>
     </select>
-    <div class="hint" id="typeHint" style="display:none;">ออกเวร: ระบบจะบันทึกเวลาเข้างานเป็น 08:30 น. อัตโนมัติ</div>
+    <div class="hint" id="typeHint" style="display:none;"></div>
 
     <label for="remark" id="remarkLabel">หมายเหตุ (ถ้ามี)</label>
     <input type="text" id="remark" placeholder="เช่น ปฏิบัติงานนอกพื้นที่, ลาครึ่งวัน" autocomplete="off" oninput="handleFormState()">
@@ -69,6 +70,15 @@
     const OFFICE_LAT = 17.98024049267983;
     const OFFICE_LNG = 100.05400218109067;
     const REMARK_REQUIRED_DISTANCE_METERS = 5000;
+
+    // ค่าตั้งต้นของประเภทรายการพิเศษ (เวลา + หมายเหตุ)
+    const TYPE_DEFAULTS = {
+      'ออกเวร':        { time: '08:30:00', remark: 'ออกเวร',        hint: 'ออกเวร: ค่าตั้งต้นเวลาเข้างาน 08:30 น. (แก้ไขเวลาได้)' },
+      'กลับจากราชการ': { time: '12:00:00', remark: 'กลับจากราชการ', hint: 'กลับจากราชการ: ค่าตั้งต้นเวลา 12:00 น. (แก้ไขเวลาได้)' }
+    };
+
+    // ค่าตั้งต้นเวลาของ "เลิกงาน"
+    const CHECKOUT_DEFAULT_TIME = '16:30:00';
 
     let lineUserId = '';
     let currentLat = null;
@@ -99,6 +109,26 @@
       return `${hh}:${mm}:${ss}`;
     }
 
+    // เรียกเมื่อเปลี่ยนประเภทรายการ: ใส่ค่าตั้งต้นเวลา/หมายเหตุ
+    function handleTypeChange() {
+      const typeVal = document.getElementById('type').value;
+      const remarkEl = document.getElementById('remark');
+      const timeEl = document.getElementById('customTime');
+      const def = TYPE_DEFAULTS[typeVal];
+      const defaultRemarks = Object.keys(TYPE_DEFAULTS).map(k => TYPE_DEFAULTS[k].remark);
+
+      if (def) {
+        remarkEl.value = def.remark;
+        timeEl.value = def.time;
+      } else {
+        // ถ้าหมายเหตุยังเป็นค่าตั้งต้นของประเภทเดิม ให้ล้างออก
+        if (defaultRemarks.indexOf(remarkEl.value.trim()) !== -1) remarkEl.value = '';
+        // เลิกงาน: ค่าตั้งต้นเวลา 16:30 น.
+        timeEl.value = (typeVal === 'เลิกงาน') ? CHECKOUT_DEFAULT_TIME : '';
+      }
+      handleFormState();
+    }
+
     function handleFormState() {
       const typeVal = document.getElementById('type').value;
       const remarkVal = document.getElementById('remark').value.trim();
@@ -119,27 +149,31 @@
       const timeInput = document.getElementById('customTime');
       const timeLabel = document.getElementById('customTimeLabel');
       const timeHint = document.getElementById('customTimeHint');
+      const typeHint = document.getElementById('typeHint');
 
-      document.getElementById('typeHint').style.display = (typeVal === 'ออกเวร') ? 'block' : 'none';
+      const def = TYPE_DEFAULTS[typeVal];
+      typeHint.style.display = def ? 'block' : 'none';
+      typeHint.textContent = def ? def.hint : '';
 
-      // ช่องระบุเวลา: เฉพาะ "ออกงาน" หรือ "เข้างาน + มีหมายเหตุ" (ออกเวร ล็อก 08:30 ไม่ต้องกรอก)
-      const shouldShowTime = (typeVal === 'ออกงาน') || (hasRemark && typeVal === 'เข้างาน');
+      // ช่องระบุเวลา: ออกเวร / กลับจากราชการ / เลิกงาน / เข้างาน + มีหมายเหตุ
+      const shouldShowTime = !!def || typeVal === 'เลิกงาน' || (hasRemark && typeVal === 'เข้างาน');
 
       if (shouldShowTime) {
-        const wasHidden = timeGroup.style.display === 'none';
         timeGroup.style.display = 'block';
-        if (wasHidden && !timeInput.value) {
-          timeInput.value = getCurrentTimeString();
-        }
-        if (hasRemark && typeVal === 'เข้างาน') {
-          timeLabel.textContent = 'ระบุเวลาเข้างานเอง';
-          timeHint.textContent = 'เนื่องจากมีการกรอกหมายเหตุ สามารถปรับเวลาที่ต้องการบันทึกได้เอง';
-        } else if (typeVal === 'ออกงาน') {
-          timeLabel.textContent = 'เวลาออกงาน';
+        if (!timeInput.value) timeInput.value = getCurrentTimeString();
+
+        if (typeVal === 'ออกเวร') {
+          timeLabel.textContent = 'เวลาเข้างาน (ออกเวร)';
+          timeHint.textContent = '';
+        } else if (typeVal === 'กลับจากราชการ') {
+          timeLabel.textContent = 'เวลากลับจากราชการ';
+          timeHint.textContent = '';
+        } else if (typeVal === 'เลิกงาน') {
+          timeLabel.textContent = 'เวลาเลิกงาน';
           timeHint.textContent = '';
         } else {
-          timeLabel.textContent = 'ระบุเวลา';
-          timeHint.textContent = '';
+          timeLabel.textContent = 'ระบุเวลาเข้างานเอง';
+          timeHint.textContent = 'เนื่องจากมีการกรอกหมายเหตุ สามารถปรับเวลาที่ต้องการบันทึกได้เอง';
         }
       } else {
         timeGroup.style.display = 'none';
@@ -194,7 +228,8 @@
       const typeVal = document.getElementById('type').value;
       const remarkVal = document.getElementById('remark').value.trim();
       const customTimeVal = document.getElementById('customTime').value;
-      const requiresTime = (typeVal === 'ออกงาน') || (remarkVal.length > 0 && typeVal === 'เข้างาน');
+      const requiresTime = (typeVal === 'เลิกงาน') || (typeVal === 'ออกเวร') || (typeVal === 'กลับจากราชการ')
+                           || (remarkVal.length > 0 && typeVal === 'เข้างาน');
 
       if (!empIdVal) {
         msgEl.className = 'msg err';
@@ -240,7 +275,7 @@
         if (res.ok) {
           document.getElementById('remark').value = '';
           document.getElementById('customTime').value = '';
-          handleFormState();
+          handleTypeChange();
         }
       } catch (err) {
         msgEl.className = 'msg err';
